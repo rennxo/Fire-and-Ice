@@ -1,0 +1,2163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EpiSight — Disease Outbreak Predictor & Sandbox</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Chart.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  
+  <style>
+    /* ── CSS Core Variables & Theme ── */
+    :root {
+      --bg: #070913;
+      --surface: rgba(16, 22, 42, 0.7);
+      --surface-hover: rgba(25, 33, 60, 0.85);
+      --surface-card: rgba(22, 28, 54, 0.9);
+      --surface-border: rgba(255, 255, 255, 0.08);
+      --surface-border-active: rgba(99, 102, 241, 0.4);
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --text-dim: #6b7280;
+      
+      --primary: #6366f1; /* Indigo */
+      --primary-hover: #4f46e5;
+      --primary-glow: rgba(99, 102, 241, 0.25);
+      
+      --susceptible: #38bdf8; /* Sky Blue */
+      --infected: #f87171; /* Coral Red */
+      --recovered: #34d399; /* Emerald Green */
+      --deceased: #a1a1aa; /* Zinc Gray */
+      --vaccinated: #fbbf24; /* Amber Yellow */
+      --intervention: #c084fc; /* Purple */
+      
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      
+      --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      
+      --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      background-image: 
+        radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 90% 80%, rgba(52, 211, 153, 0.05) 0%, transparent 45%);
+      background-attachment: fixed;
+      color: var(--text);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.5;
+    }
+
+    /* ── Glassmorphism Panel ── */
+    .glass-panel {
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius-lg);
+      padding: 1.5rem;
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+      transition: var(--transition);
+    }
+    
+    .glass-panel:hover {
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+
+    /* ── App Header ── */
+    header {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 2rem 2rem 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--susceptible));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px var(--primary-glow);
+    }
+
+    .brand-logo-dot {
+      width: 10px;
+      height: 10px;
+      background: #fff;
+      border-radius: 50%;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7); }
+      50% { transform: scale(1.25); box-shadow: 0 0 0 8px rgba(255, 255, 255, 0); }
+    }
+
+    .brand-title h1 {
+      font-size: 1.8rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      background: linear-gradient(90deg, #fff, var(--text-muted));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-title h1 span {
+      background: linear-gradient(90deg, var(--primary), var(--susceptible));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-subtitle {
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+      letter-spacing: 0.05em;
+    }
+
+    /* ── Telemetry Quick Stats ── */
+    .telemetry-strip {
+      display: flex;
+      gap: 1.5rem;
+      align-items: center;
+    }
+
+    .telemetry-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--surface-border);
+      padding: 0.5rem 1rem;
+      border-radius: var(--radius-sm);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+
+    .telemetry-label {
+      font-size: 0.65rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .telemetry-value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    /* ── Navigation Tabs ── */
+    .navigation-bar {
+      max-width: 1400px;
+      margin: 1.5rem auto 0;
+      padding: 0 2rem;
+    }
+
+    .nav-tabs {
+      display: flex;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--surface-border);
+      padding-bottom: 0.5rem;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 0.75rem 1.25rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: var(--transition);
+      white-space: nowrap;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .tab-btn.active {
+      color: #fff;
+      background: var(--primary-glow);
+      box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.3);
+    }
+
+    /* ── Layout Framework ── */
+    main {
+      max-width: 1400px;
+      margin: 1.5rem auto;
+      padding: 0 2rem 3rem;
+    }
+
+    .tab-content {
+      display: none;
+      animation: fadeIn 0.4s ease-out forwards;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Grid layouts for Dashboard */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 1024px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ── Sidebar Controls ── */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .control-section-title {
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--surface-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .slider-group {
+      margin-bottom: 1.25rem;
+      padding: 0.75rem;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.01);
+      border: 1px solid transparent;
+      transition: var(--transition);
+    }
+
+    .slider-group:hover, .slider-group.highlight-slider {
+      background: rgba(255, 255, 255, 0.03);
+      border-color: var(--surface-border-active);
+      box-shadow: 0 0 12px rgba(99, 102, 241, 0.1);
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 4px;
+    }
+
+    .slider-label {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .slider-value {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .slider-desc {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    /* Custom range input styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.1);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      cursor: pointer;
+      transition: var(--transition);
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+    }
+
+    input[type="range"]:focus::-webkit-slider-thumb {
+      transform: scale(1.2);
+    }
+
+    /* Custom colors for range types */
+    input.range-susceptible::-webkit-slider-thumb { background: var(--susceptible); box-shadow: 0 0 6px var(--susceptible); }
+    input.range-infected::-webkit-slider-thumb { background: var(--infected); box-shadow: 0 0 6px var(--infected); }
+    input.range-recovered::-webkit-slider-thumb { background: var(--recovered); box-shadow: 0 0 6px var(--recovered); }
+    input.range-deceased::-webkit-slider-thumb { background: var(--deceased); box-shadow: 0 0 6px var(--deceased); }
+    input.range-vaccinated::-webkit-slider-thumb { background: var(--vaccinated); box-shadow: 0 0 6px var(--vaccinated); }
+    input.range-intervention::-webkit-slider-thumb { background: var(--intervention); box-shadow: 0 0 6px var(--intervention); }
+    input.range-primary::-webkit-slider-thumb { background: var(--primary); box-shadow: 0 0 6px var(--primary); }
+
+    /* Switch styling for quick toggles */
+    .switch-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    .switch-label {
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+
+    .switch-container {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 22px;
+    }
+
+    .switch-container input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: rgba(255, 255, 255, 0.1);
+      border-radius: 34px;
+      transition: var(--transition);
+    }
+
+    .switch-slider:before {
+      position: absolute;
+      content: "";
+      height: 16px; width: 16px;
+      left: 3px; bottom: 3px;
+      background-color: white;
+      border-radius: 50%;
+      transition: var(--transition);
+    }
+
+    input:checked + .switch-slider {
+      background-color: var(--primary);
+    }
+
+    input:checked + .switch-slider:before {
+      transform: translateX(22px);
+    }
+
+    /* ── Main Panel Content ── */
+    .main-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem;
+    }
+
+    .summary-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius-md);
+      padding: 1.25rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .summary-card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0;
+      width: 4px; height: 100%;
+    }
+
+    .card-susceptible::before { background: var(--susceptible); }
+    .card-infected::before { background: var(--infected); }
+    .card-recovered::before { background: var(--recovered); }
+    .card-deceased::before { background: var(--deceased); }
+
+    .summary-title {
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    .summary-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      line-height: 1.2;
+    }
+
+    .summary-subtext {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      margin-top: 0.25rem;
+    }
+
+    .chart-box {
+      position: relative;
+      height: 400px;
+      width: 100%;
+      background: rgba(10, 14, 27, 0.4);
+      border-radius: var(--radius-md);
+      padding: 1rem;
+      border: 1px solid var(--surface-border);
+    }
+
+    /* ── Equations Explainer ── */
+    .equations-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .equations-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .math-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-top: 0.5rem;
+    }
+
+    .math-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius-md);
+      padding: 1.25rem;
+      transition: var(--transition);
+    }
+
+    .math-card:hover {
+      border-color: rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .math-formula {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+      color: #fff;
+    }
+
+    .math-formula span.eq-param {
+      cursor: help;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      border-bottom: 2px solid var(--primary);
+      transition: var(--transition);
+    }
+
+    .math-formula span.eq-param:hover {
+      background: var(--primary-glow);
+      color: #fff;
+    }
+
+    .math-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .math-desc strong {
+      color: var(--text);
+    }
+
+    /* ── Tab 2: Particle Simulation Style ── */
+    .sim-container {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 1024px) {
+      .sim-container {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .canvas-container {
+      position: relative;
+      background: #02040a;
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .canvas-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem;
+      background: rgba(16, 22, 42, 0.8);
+      border-bottom: 1px solid var(--surface-border);
+    }
+
+    .canvas-status {
+      display: flex;
+      gap: 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+
+    .canvas-status-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .canvas-status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      flex-grow: 1;
+      height: 480px;
+      cursor: crosshair;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .canvas-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem;
+      background: rgba(16, 22, 42, 0.8);
+      border-top: 1px solid var(--surface-border);
+    }
+
+    .btn {
+      background: var(--primary);
+      border: none;
+      color: #fff;
+      padding: 0.6rem 1.2rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: var(--transition);
+    }
+
+    .btn:hover {
+      background: var(--primary-hover);
+      box-shadow: 0 0 10px var(--primary-glow);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--surface-border);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: none;
+    }
+
+    .btn-danger {
+      background: var(--infected);
+    }
+
+    .btn-danger:hover {
+      background: #ef4444;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.3);
+    }
+
+    .sim-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid var(--surface-border);
+      background: rgba(16, 22, 42, 0.4);
+    }
+
+    .sim-stat-box {
+      text-align: center;
+      padding: 0.75rem 0.5rem;
+      border-right: 1px solid var(--surface-border);
+    }
+
+    .sim-stat-box:last-child {
+      border-right: none;
+    }
+
+    .sim-stat-lbl {
+      font-size: 0.65rem;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .sim-stat-val {
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    /* ── Tab 3: Comparison Sandbox Style ── */
+    .compare-container {
+      display: grid;
+      grid-template-columns: repeat(2, 300px) 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 1200px) {
+      .compare-container {
+        grid-template-columns: 1fr 1fr;
+      }
+      .compare-chart-box {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .compare-container {
+        grid-template-columns: 1fr;
+      }
+      .compare-chart-box {
+        grid-column: span 1;
+      }
+    }
+
+    .compare-column-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--surface-border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .comparison-metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+
+    .comp-metric-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius-md);
+      padding: 1rem;
+    }
+
+    .comp-metric-title {
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 0.25rem;
+    }
+
+    .comp-metric-val {
+      font-size: 1.25rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    .comp-diff-badge {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-family: var(--font-mono);
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-top: 4px;
+      font-weight: 500;
+    }
+
+    .badge-better { background: rgba(52, 211, 153, 0.15); color: var(--recovered); }
+    .badge-worse { background: rgba(248, 113, 113, 0.15); color: var(--infected); }
+    .badge-neutral { background: rgba(255, 255, 255, 0.06); color: var(--text-muted); }
+
+    /* ── Tab 4: Historical Case Library Style ── */
+    .history-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .history-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius-lg);
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      transition: var(--transition);
+      cursor: pointer;
+    }
+
+    .history-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--surface-border-active);
+      box-shadow: 0 10px 25px rgba(99, 102, 241, 0.15);
+    }
+
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .history-title-grp h3 {
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .history-date {
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+    }
+
+    .history-badge {
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+
+    .badge-high-alert { background: rgba(248, 113, 113, 0.15); color: var(--infected); }
+    .badge-mod-alert { background: rgba(251, 191, 36, 0.15); color: var(--vaccinated); }
+    .badge-low-alert { background: rgba(56, 189, 248, 0.15); color: var(--susceptible); }
+
+    .history-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.02);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      border: 1px solid var(--surface-border);
+    }
+
+    .history-stat-box {
+      text-align: center;
+    }
+
+    .history-stat-lbl {
+      font-size: 0.6rem;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .history-stat-val {
+      font-size: 0.9rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .history-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      flex-grow: 1;
+    }
+
+    .history-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--surface-border);
+      padding-top: 0.75rem;
+    }
+
+    .history-source {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center;
+      padding: 2.5rem 1.5rem;
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+      border-top: 1px solid var(--surface-border);
+      max-width: 1400px;
+      margin: 2rem auto 0;
+    }
+
+    footer span {
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Scrollbars customization */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.1);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="brand">
+      <div class="brand-logo">
+        <div class="brand-logo-dot"></div>
+      </div>
+      <div class="brand-title">
+        <h1>Epi<span>Sight</span></h1>
+        <div class="brand-subtitle">EPIDEMIOLOGICAL SANDBOX & CALCULATOR</div>
+      </div>
+    </div>
+    
+    <div class="telemetry-strip">
+      <div class="telemetry-card">
+        <span class="telemetry-label">Basic Reproduction (R₀)</span>
+        <span class="telemetry-value" id="top-r0" style="color: var(--infected)">1.50</span>
+      </div>
+      <div class="telemetry-card">
+        <span class="telemetry-label">Herd Immunity Threshold</span>
+        <span class="telemetry-value" id="top-herd" style="color: var(--recovered)">33%</span>
+      </div>
+      <div class="telemetry-card">
+        <span class="telemetry-label">Active State</span>
+        <span class="telemetry-value" id="top-state" style="color: var(--susceptible)">STABLE</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- NAVIGATION TABS -->
+  <div class="navigation-bar">
+    <nav class="nav-tabs">
+      <button class="tab-btn active" data-tab="dashboard-tab">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+        Analytics Dashboard
+      </button>
+      <button class="tab-btn" data-tab="particle-tab">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M20 12h2"/><path d="M2 12h2"/></svg>
+        Agent Spatial Sim
+      </button>
+      <button class="tab-btn" data-tab="compare-tab">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22V12"/><path d="M12 12L3 3"/><path d="M12 12l9-9"/></svg>
+        Scenario Sandbox
+      </button>
+      <button class="tab-btn" data-tab="history-tab">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        Historical Library
+      </button>
+    </nav>
+  </div>
+
+  <!-- MAIN WRAPPER -->
+  <main>
+    
+    <!-- ── TAB 1: ANALYTICS DASHBOARD ── -->
+    <div id="dashboard-tab" class="tab-content active">
+      <div class="dashboard-grid">
+        <!-- Sidebar Controls -->
+        <div class="sidebar">
+          <div class="glass-panel">
+            <div class="control-section-title">Model Parameters</div>
+            
+            <div class="slider-group" id="group-pop">
+              <div class="slider-header">
+                <span class="slider-label">Population Size (N)</span>
+                <span class="slider-value" id="val-pop">1,000,000</span>
+              </div>
+              <div class="slider-desc">Total population density base.</div>
+              <input type="range" class="range-susceptible" id="param-pop" min="10000" max="10000000" step="10000" value="1000000">
+            </div>
+
+            <div class="slider-group" id="group-beta">
+              <div class="slider-header">
+                <span class="slider-label">Transmission Rate (β)</span>
+                <span class="slider-value" id="val-beta">0.35</span>
+              </div>
+              <div class="slider-desc">Contact frequency and likelihood of infection.</div>
+              <input type="range" class="range-infected" id="param-beta" min="0.05" max="1.50" step="0.01" value="0.35">
+            </div>
+
+            <div class="slider-group" id="group-gamma">
+              <div class="slider-header">
+                <span class="slider-label">Recovery Rate (γ)</span>
+                <span class="slider-value" id="val-gamma">0.10</span>
+              </div>
+              <div class="slider-desc">Percentage of active cases recovering per day.</div>
+              <input type="range" class="range-recovered" id="param-gamma" min="0.01" max="0.50" step="0.01" value="0.10">
+            </div>
+
+            <div class="slider-group" id="group-mortality">
+              <div class="slider-header">
+                <span class="slider-label">Mortality Rate (μ)</span>
+                <span class="slider-value" id="val-mortality">0.01</span>
+              </div>
+              <div class="slider-desc">Percentage of infected individuals dying daily.</div>
+              <input type="range" class="range-deceased" id="param-mortality" min="0.00" max="0.15" step="0.001" value="0.01">
+            </div>
+
+            <div class="slider-group" id="group-waning">
+              <div class="slider-header">
+                <span class="slider-label">Waning Immunity Rate (ξ)</span>
+                <span class="slider-value" id="val-waning">0.00%</span>
+              </div>
+              <div class="slider-desc">Rate at which recovered lose immunity.</div>
+              <input type="range" class="range-susceptible" id="param-waning" min="0.0" max="5.0" step="0.1" value="0.0">
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="control-section-title">Immunization & Control</div>
+            
+            <div class="slider-group" id="group-vax">
+              <div class="slider-header">
+                <span class="slider-label">Initial Vaccination</span>
+                <span class="slider-value" id="val-vax">0%</span>
+              </div>
+              <div class="slider-desc">Percentage immune prior to simulation day 0.</div>
+              <input type="range" class="range-vaccinated" id="param-vax" min="0" max="100" step="1" value="0">
+            </div>
+
+            <div class="slider-group" id="group-gradvax">
+              <div class="slider-header">
+                <span class="slider-label">Daily Vaccination Rate</span>
+                <span class="slider-value" id="val-gradvax">0.00%</span>
+              </div>
+              <div class="slider-desc">Daily percentage of susceptible population immunized.</div>
+              <input type="range" class="range-vaccinated" id="param-gradvax" min="0.0" max="2.0" step="0.05" value="0.0">
+            </div>
+
+            <div class="slider-group" id="group-days">
+              <div class="slider-header">
+                <span class="slider-label">Simulation Window</span>
+                <span class="slider-value" id="val-days">180 days</span>
+              </div>
+              <input type="range" class="range-primary" id="param-days" min="30" max="365" step="5" value="180">
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="control-section-title">Dynamic Interventions</div>
+            
+            <div class="switch-row">
+              <span class="switch-label">Enable Scheduled Lockdown</span>
+              <label class="switch-container">
+                <input type="checkbox" id="param-interv-active">
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="slider-group" id="group-interv-day">
+              <div class="slider-header">
+                <span class="slider-label">Start Day</span>
+                <span class="slider-value" id="val-interv-day">30</span>
+              </div>
+              <div class="slider-desc">Day the lockdown policy kicks in.</div>
+              <input type="range" class="range-intervention" id="param-interv-day" min="5" max="150" step="5" value="30">
+            </div>
+
+            <div class="slider-group" id="group-interv-strength">
+              <div class="slider-header">
+                <span class="slider-label">Transmission Reduction</span>
+                <span class="slider-value" id="val-interv-strength">40%</span>
+              </div>
+              <div class="slider-desc">Reduction in effective contact rate (β).</div>
+              <input type="range" class="range-intervention" id="param-interv-strength" min="10" max="90" step="5" value="40">
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Panel -->
+        <div class="main-panel">
+          <!-- Summary Cards -->
+          <div class="summary-grid">
+            <div class="summary-card card-susceptible">
+              <div class="summary-title">Peak Susceptible</div>
+              <div class="summary-value" id="stat-peak-s" style="color: var(--susceptible)">1,000,000</div>
+              <div class="summary-subtext" id="stat-peak-s-pct">100.0% of population</div>
+            </div>
+            <div class="summary-card card-infected">
+              <div class="summary-title">Peak Active Infections</div>
+              <div class="summary-value" id="stat-peak-i" style="color: var(--infected)">0</div>
+              <div class="summary-subtext" id="stat-peak-i-day">Day 0</div>
+            </div>
+            <div class="summary-card card-recovered">
+              <div class="summary-title">Total Recovered</div>
+              <div class="summary-value" id="stat-total-r" style="color: var(--recovered)">0</div>
+              <div class="summary-subtext" id="stat-total-r-pct">0.0% of population</div>
+            </div>
+            <div class="summary-card card-deceased">
+              <div class="summary-title">Cumulative Deaths</div>
+              <div class="summary-value" id="stat-total-d" style="color: var(--deceased)">0</div>
+              <div class="summary-subtext" id="stat-total-d-pct">0.0% mortality rate</div>
+            </div>
+          </div>
+
+          <!-- Chart Panel -->
+          <div class="glass-panel">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 8px;">
+              <h2 style="font-size: 1.1rem; font-weight: 700;">Deterministic SIRD Outbreak Projection</h2>
+              <div style="display: flex; gap: 1rem; font-family: var(--font-mono); font-size: 0.72rem;">
+                <span style="color: var(--susceptible)">■ S</span>
+                <span style="color: var(--infected)">■ I</span>
+                <span style="color: var(--recovered)">■ R</span>
+                <span style="color: var(--deceased)">■ D</span>
+              </div>
+            </div>
+            <div class="chart-box">
+              <canvas id="sir-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- Equations Explainer -->
+          <div class="glass-panel equations-panel">
+            <div class="equations-header">
+              <h2 style="font-size: 1.1rem; font-weight: 700;">Mathematical Foundations (SIRD Model)</h2>
+            </div>
+            <p style="font-size: 0.82rem; color: var(--text-muted);">
+              SIRD models are compartments-based differential equations. Hovering over a parameter highlights the slider responsible for its rate.
+            </p>
+            <div class="math-grid">
+              <div class="math-card">
+                <div class="math-formula">dS/dt = −<span class="eq-param" data-param="beta">β</span>SI/N + <span class="eq-param" data-param="waning">ξ</span>R − vax</div>
+                <div class="math-desc"><strong>Susceptible:</strong> Individuals who can catch the virus. Decreases due to infections (dependent on transmission <span style="color: var(--infected)">β</span>), and vaccinations; increases as recovery waning (<span style="color: var(--susceptible)">ξ</span>) resets immunity.</div>
+              </div>
+              <div class="math-card">
+                <div class="math-formula">dI/dt = <span class="eq-param" data-param="beta">β</span>SI/N − <span class="eq-param" data-param="gamma">γ</span>I − <span class="eq-param" data-param="mortality">μ</span>I</div>
+                <div class="math-desc"><strong>Infected:</strong> Actively contagious individuals. Grows through transmission, decreases as individuals either recover (<span style="color: var(--recovered)">γ</span>) or succumb (<span style="color: var(--deceased)">μ</span>).</div>
+              </div>
+              <div class="math-card">
+                <div class="math-formula">dR/dt = <span class="eq-param" data-param="gamma">γ</span>I − <span class="eq-param" data-param="waning">ξ</span>R + vax</div>
+                <div class="math-desc"><strong>Recovered:</strong> Survivors with temporary/permanent immunity. Grows through recoveries and immunization campaigns.</div>
+              </div>
+              <div class="math-card">
+                <div class="math-formula">dD/dt = <span class="eq-param" data-param="mortality">μ</span>I</div>
+                <div class="math-desc"><strong>Deceased:</strong> Cumulative fatalities from the disease. Directly proportional to active cases and the daily mortality coefficient (<span style="color: var(--deceased)">μ</span>).</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB 2: AGENT SPATIAL SIMULATION ── -->
+    <div id="particle-tab" class="tab-content">
+      <div class="sim-container">
+        <!-- Canvas & Simulator Viewport -->
+        <div class="canvas-container">
+          <div class="canvas-header">
+            <h2 style="font-size: 1.1rem; font-weight: 700;">Spatial Outbreak Visualizer</h2>
+            <div class="canvas-status">
+              <div class="canvas-status-item"><span class="canvas-status-dot" style="background: var(--susceptible);"></span> Susceptible</div>
+              <div class="canvas-status-item"><span class="canvas-status-dot" style="background: var(--infected);"></span> Infected</div>
+              <div class="canvas-status-item"><span class="canvas-status-dot" style="background: var(--recovered);"></span> Recovered</div>
+              <div class="canvas-status-item"><span class="canvas-status-dot" style="background: var(--deceased);"></span> Deceased</div>
+            </div>
+          </div>
+          
+          <div class="canvas-wrap">
+            <canvas id="sim-canvas"></canvas>
+          </div>
+
+          <div class="sim-stats-grid">
+            <div class="sim-stat-box"><div class="sim-stat-lbl">Susceptible</div><div class="sim-stat-val" id="sim-s-val" style="color: var(--susceptible)">-</div></div>
+            <div class="sim-stat-box"><div class="sim-stat-lbl">Infected</div><div class="sim-stat-val" id="sim-i-val" style="color: var(--infected)">-</div></div>
+            <div class="sim-stat-box"><div class="sim-stat-lbl">Recovered</div><div class="sim-stat-val" id="sim-r-val" style="color: var(--recovered)">-</div></div>
+            <div class="sim-stat-box"><div class="sim-stat-lbl">Deceased</div><div class="sim-stat-val" id="sim-d-val" style="color: var(--deceased)">-</div></div>
+          </div>
+
+          <div class="canvas-controls">
+            <div style="display: flex; gap: 8px;">
+              <button class="btn" id="btn-sim-toggle">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>Start</span>
+              </button>
+              <button class="btn btn-secondary" id="btn-sim-reset">Reset</button>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn btn-secondary btn-danger" id="btn-sim-infect">Infect Patient Zero</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Canvas Parameters -->
+        <div class="sidebar">
+          <div class="glass-panel">
+            <div class="control-section-title">Agent Settings</div>
+            
+            <div class="slider-group">
+              <div class="slider-header">
+                <span class="slider-label">Agent Count</span>
+                <span class="slider-value" id="val-agent-count">300</span>
+              </div>
+              <div class="slider-desc">Total active particle agents.</div>
+              <input type="range" class="range-primary" id="sim-param-count" min="100" max="600" step="25" value="300">
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header">
+                <span class="slider-label">Infection Radius</span>
+                <span class="slider-value" id="val-agent-radius">12px</span>
+              </div>
+              <div class="slider-desc">Transmission proximity zone.</div>
+              <input type="range" class="range-infected" id="sim-param-radius" min="6" max="30" step="1" value="12">
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header">
+                <span class="slider-label">Social Distancing</span>
+                <span class="slider-value" id="val-agent-distancing">20%</span>
+              </div>
+              <div class="slider-desc">Agents remaining static to quarantine.</div>
+              <input type="range" class="range-vaccinated" id="sim-param-distancing" min="0" max="90" step="5" value="20">
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header">
+                <span class="slider-label">Infection Chance</span>
+                <span class="slider-value" id="val-agent-chance">40%</span>
+              </div>
+              <div class="slider-desc">Probability of contagion on contact.</div>
+              <input type="range" class="range-infected" id="sim-param-chance" min="10" max="100" step="5" value="40">
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header">
+                <span class="slider-label">Recovery Time</span>
+                <span class="slider-value" id="val-agent-rec-time">6.0s</span>
+              </div>
+              <div class="slider-desc">Duration an agent remains infected.</div>
+              <input type="range" class="range-recovered" id="sim-param-rectime" min="2.0" max="15.0" step="0.5" value="6.0">
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header">
+                <span class="slider-label">Agent Mortality Rate</span>
+                <span class="slider-value" id="val-agent-mortality">10%</span>
+              </div>
+              <div class="slider-desc">Fatalities probability at recovery.</div>
+              <input type="range" class="range-deceased" id="sim-param-mortality" min="0" max="100" step="5" value="10">
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="control-section-title">Real-time Simulation Curve</div>
+            <div style="height: 150px; position: relative;">
+              <canvas id="sim-mini-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB 3: COMPARISON SANDBOX ── -->
+    <div id="compare-tab" class="tab-content">
+      <div class="compare-container">
+        <!-- Scenario A Input Column -->
+        <div class="glass-panel">
+          <div class="compare-column-title" style="color: var(--primary)">
+            <span>■</span> Scenario A (Baseline)
+          </div>
+          
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Transmission (β)</span>
+              <span class="slider-value" id="val-compA-beta">0.45</span>
+            </div>
+            <input type="range" class="range-infected" id="compA-beta" min="0.05" max="1.50" step="0.01" value="0.45">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Recovery (γ)</span>
+              <span class="slider-value" id="val-compA-gamma">0.10</span>
+            </div>
+            <input type="range" class="range-recovered" id="compA-gamma" min="0.01" max="0.50" step="0.01" value="0.10">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Mortality Rate (μ)</span>
+              <span class="slider-value" id="val-compA-mortality">0.01</span>
+            </div>
+            <input type="range" class="range-deceased" id="compA-mortality" min="0.00" max="0.10" step="0.005" value="0.01">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Vaccination Rate</span>
+              <span class="slider-value" id="val-compA-vax">0%</span>
+            </div>
+            <input type="range" class="range-vaccinated" id="compA-vax" min="0" max="90" step="5" value="0">
+          </div>
+
+          <div class="switch-row" style="margin-top: 1.5rem;">
+            <span class="switch-label">Enable Lockdown</span>
+            <label class="switch-container">
+              <input type="checkbox" id="compA-interv-active">
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Lockdown Day</span>
+              <span class="slider-value" id="val-compA-interv-day">30</span>
+            </div>
+            <input type="range" class="range-intervention" id="compA-interv-day" min="10" max="150" step="5" value="30">
+          </div>
+        </div>
+
+        <!-- Scenario B Input Column -->
+        <div class="glass-panel">
+          <div class="compare-column-title" style="color: var(--intervention)">
+            <span>■</span> Scenario B (Mitigated)
+          </div>
+          
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Transmission (β)</span>
+              <span class="slider-value" id="val-compB-beta">0.45</span>
+            </div>
+            <input type="range" class="range-infected" id="compB-beta" min="0.05" max="1.50" step="0.01" value="0.45">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Recovery (γ)</span>
+              <span class="slider-value" id="val-compB-gamma">0.10</span>
+            </div>
+            <input type="range" class="range-recovered" id="compB-gamma" min="0.01" max="0.50" stroke-width="2" step="0.01" value="0.10">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Mortality Rate (μ)</span>
+              <span class="slider-value" id="val-compB-mortality">0.01</span>
+            </div>
+            <input type="range" class="range-deceased" id="compB-mortality" min="0.00" max="0.10" step="0.005" value="0.01">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Vaccination Rate</span>
+              <span class="slider-value" id="val-compB-vax">40%</span>
+            </div>
+            <input type="range" class="range-vaccinated" id="compB-vax" min="0" max="90" step="5" value="40">
+          </div>
+
+          <div class="switch-row" style="margin-top: 1.5rem;">
+            <span class="switch-label">Enable Lockdown</span>
+            <label class="switch-container">
+              <input type="checkbox" id="compB-interv-active" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span class="slider-label">Lockdown Day</span>
+              <span class="slider-value" id="val-compB-interv-day">20</span>
+            </div>
+            <input type="range" class="range-intervention" id="compB-interv-day" min="10" max="150" step="5" value="20">
+          </div>
+        </div>
+
+        <!-- Comparative Chart Panel -->
+        <div class="main-panel compare-chart-box">
+          <div class="glass-panel">
+            <h2 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 1rem;">Comparative Outbreak Projection (Infection Curve Overlap)</h2>
+            <div class="chart-box" style="height: 320px;">
+              <canvas id="compare-chart"></canvas>
+            </div>
+            
+            <div class="comparison-metric-grid">
+              <div class="comp-metric-card">
+                <div class="comp-metric-title">Scenario A Peak Infected</div>
+                <div class="comp-metric-val" id="comp-peakA">-</div>
+                <div class="comp-diff-badge badge-neutral" id="comp-peak-diff">Baseline</div>
+              </div>
+              <div class="comp-metric-card">
+                <div class="comp-metric-title">Scenario B Peak Infected</div>
+                <div class="comp-metric-val" id="comp-peakB">-</div>
+                <div class="comp-diff-badge" id="comp-peak-badge">-</div>
+              </div>
+              <div class="comp-metric-card">
+                <div class="comp-metric-title">Scenario A Total Deaths</div>
+                <div class="comp-metric-val" id="comp-deathsA">-</div>
+                <div class="comp-diff-badge badge-neutral" id="comp-deaths-diff">Baseline</div>
+              </div>
+              <div class="comp-metric-card">
+                <div class="comp-metric-title">Scenario B Total Deaths</div>
+                <div class="comp-metric-val" id="comp-deathsB">-</div>
+                <div class="comp-diff-badge" id="comp-deaths-badge">-</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB 4: HISTORICAL LIBRARY ── -->
+    <div id="history-tab" class="tab-content">
+      <div class="history-grid">
+        <!-- Card 1: COVID-19 -->
+        <div class="history-card" onclick="loadHistoryPreset('covid19')">
+          <div class="history-header">
+            <div class="history-title-grp">
+              <h3>COVID-19 Pandemic</h3>
+              <span class="history-date">2020 – 2023</span>
+            </div>
+            <span class="history-badge badge-high-alert">High Threat</span>
+          </div>
+          <div class="history-stats">
+            <div class="history-stat-box"><div class="history-stat-lbl">Est R₀</div><div class="history-stat-val">3.0 – 6.0</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">CFR</div><div class="history-stat-val">1% – 2%</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">Herd Imm.</div><div class="history-stat-val">83%</div></div>
+          </div>
+          <p class="history-desc">
+            SARS-CoV-2 spread rapidly due to high respiratory aerosol transmission and presymptomatic shedding, causing global lock-downs and rapid vaccine distribution.
+          </p>
+          <div class="history-footer">
+            <button class="btn btn-secondary btn-sm" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;">Load Parameters</button>
+            <span class="history-source">WHO Archive</span>
+          </div>
+        </div>
+
+        <!-- Card 2: Spanish Flu -->
+        <div class="history-card" onclick="loadHistoryPreset('spanishflu')">
+          <div class="history-header">
+            <div class="history-title-grp">
+              <h3>1918 Spanish Flu</h3>
+              <span class="history-date">1918 – 1920</span>
+            </div>
+            <span class="history-badge badge-high-alert">Severe Epidemic</span>
+          </div>
+          <div class="history-stats">
+            <div class="history-stat-box"><div class="history-stat-lbl">Est R₀</div><div class="history-stat-val">2.0 – 3.0</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">CFR</div><div class="history-stat-val">2.5% – 5%</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">Herd Imm.</div><div class="history-stat-val">60%</div></div>
+          </div>
+          <p class="history-desc">
+            One of the deadliest pandemics in human history. Caused by an H1N1 virus, it infected a third of the world's population prior to modern vaccine technology.
+          </p>
+          <div class="history-footer">
+            <button class="btn btn-secondary btn-sm" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;">Load Parameters</button>
+            <span class="history-source">CDC Archives</span>
+          </div>
+        </div>
+
+        <!-- Card 3: Seasonal Influenza -->
+        <div class="history-card" onclick="loadHistoryPreset('seasonalflu')">
+          <div class="history-header">
+            <div class="history-title-grp">
+              <h3>Seasonal Influenza</h3>
+              <span class="history-date">Annual Outbreaks</span>
+            </div>
+            <span class="history-badge badge-low-alert">Mild Severity</span>
+          </div>
+          <div class="history-stats">
+            <div class="history-stat-box"><div class="history-stat-lbl">Est R₀</div><div class="history-stat-val">1.3 – 1.6</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">CFR</div><div class="history-stat-val">~0.1%</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">Herd Imm.</div><div class="history-stat-val">30%</div></div>
+          </div>
+          <p class="history-desc">
+            Annual viral outbreaks with high genetic mutation rates (antigenic drift), requiring updated seasonal shots to protect vulnerable cohorts.
+          </p>
+          <div class="history-footer">
+            <button class="btn btn-secondary btn-sm" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;">Load Parameters</button>
+            <span class="history-source">Global Epi Reports</span>
+          </div>
+        </div>
+
+        <!-- Card 4: Measles -->
+        <div class="history-card" onclick="loadHistoryPreset('measles')">
+          <div class="history-header">
+            <div class="history-title-grp">
+              <h3>Measles</h3>
+              <span class="history-date">Endemic Pathogen</span>
+            </div>
+            <span class="history-badge badge-mod-alert">High Contagion</span>
+          </div>
+          <div class="history-stats">
+            <div class="history-stat-box"><div class="history-stat-lbl">Est R₀</div><div class="history-stat-val">12.0 – 18.0</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">CFR</div><div class="history-stat-val">0.2%</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">Herd Imm.</div><div class="history-stat-val">95%</div></div>
+          </div>
+          <p class="history-desc">
+            Extremely infectious airborne disease. It persists in air pockets for hours, requiring high herd vaccination rates (92-95%) to prevent outbreaks.
+          </p>
+          <div class="history-footer">
+            <button class="btn btn-secondary btn-sm" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;">Load Parameters</button>
+            <span class="history-source">NIH Studies</span>
+          </div>
+        </div>
+
+        <!-- Card 5: Ebola Hemorrhagic Fever -->
+        <div class="history-card" onclick="loadHistoryPreset('ebola')">
+          <div class="history-header">
+            <div class="history-title-grp">
+              <h3>Ebola (West Africa)</h3>
+              <span class="history-date">2014 – 2016</span>
+            </div>
+            <span class="history-badge badge-high-alert">Extreme CFR</span>
+          </div>
+          <div class="history-stats">
+            <div class="history-stat-box"><div class="history-stat-lbl">Est R₀</div><div class="history-stat-val">1.5 – 2.0</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">CFR</div><div class="history-stat-val">40% – 50%</div></div>
+            <div class="history-stat-box"><div class="history-stat-lbl">Herd Imm.</div><div class="history-stat-val">50%</div></div>
+          </div>
+          <p class="history-desc">
+            Spread via direct contact with bodily fluids. While extremely lethal, the rapid onset and physical limitations of infected patients localized outbreaks.
+          </p>
+          <div class="history-footer">
+            <button class="btn btn-secondary btn-sm" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;">Load Parameters</button>
+            <span class="history-source">Lancet Research</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer>
+    Designed for <span>EpiSight Workspace</span> · Outbreak Simulator with SIRD Euler Model & Spatial Particle Dynamics.
+  </footer>
+
+  <!-- CORE LOGIC -->
+  <script>
+    // ── NAVIGATION LOGIC ──
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        
+        btn.classList.add('active');
+        const activeTabId = btn.getAttribute('data-tab');
+        document.getElementById(activeTabId).classList.add('active');
+        
+        // Trigger resize or chart updates if needed
+        if (activeTabId === 'dashboard-tab') {
+          updateDashboard();
+        } else if (activeTabId === 'particle-tab') {
+          initParticleSimulation();
+        } else if (activeTabId === 'compare-tab') {
+          updateComparison();
+        }
+      });
+    });
+
+    // ── EULER MATH ENGINE (SIRD/SIRS MODEL) ──
+    function solveSIRD(N, beta, gamma, mortality, waning, initVax, gradVax, initI, days, intervActive, intervDay, intervStrength) {
+      const vaxCount = Math.floor(N * initVax / 100);
+      let S = N - vaxCount - initI;
+      let I = initI;
+      let R = vaxCount;
+      let D = 0;
+
+      const Sarr = [S];
+      const Iarr = [I];
+      const Rarr = [R];
+      const Darr = [D];
+
+      for (let day = 1; day <= days; day++) {
+        let currentBeta = beta;
+        if (intervActive && day >= intervDay) {
+          currentBeta = beta * (1 - intervStrength / 100);
+        }
+
+        // Daily gradual vaccination
+        let dailyVax = 0;
+        if (gradVax > 0) {
+          dailyVax = Math.min(S, (N * (gradVax / 100)));
+        }
+
+        // Euler steps
+        const infections = (currentBeta * S * I) / N;
+        const recoveries = gamma * I;
+        const deaths = mortality * I;
+        const immunityLoss = R * (waning / 100);
+
+        S = Math.max(0, S - infections - dailyVax + immunityLoss);
+        I = Math.max(0, I + infections - recoveries - deaths);
+        R = Math.max(0, Math.min(N, R + recoveries + dailyVax - immunityLoss));
+        D = Math.max(0, Math.min(N, D + deaths));
+
+        Sarr.push(S);
+        Iarr.push(I);
+        Rarr.push(R);
+        Darr.push(D);
+      }
+
+      return { S: Sarr, I: Iarr, R: Rarr, D: Darr };
+    }
+
+    // ── CHART 1: MAIN DASHBOARD CHART ──
+    const mainCtx = document.getElementById('sir-chart').getContext('2d');
+    const mainChart = new Chart(mainCtx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'Susceptible', data: [], borderColor: '#38bdf8', backgroundColor: 'rgba(56, 189, 248, 0.05)', borderWidth: 2, fill: true, pointRadius: 0, tension: 0.3 },
+          { label: 'Infected', data: [], borderColor: '#f87171', backgroundColor: 'rgba(248, 113, 113, 0.1)', borderWidth: 3, fill: true, pointRadius: 0, tension: 0.3 },
+          { label: 'Recovered', data: [], borderColor: '#34d399', backgroundColor: 'rgba(52, 211, 153, 0.05)', borderWidth: 2, fill: true, pointRadius: 0, tension: 0.3 },
+          { label: 'Deceased', data: [], borderColor: '#a1a1aa', backgroundColor: 'rgba(161, 161, 170, 0.05)', borderWidth: 2, fill: true, pointRadius: 0, tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#111827',
+            borderColor: 'rgba(255, 255, 255, 0.1)',
+            borderWidth: 1,
+            titleFont: { family: 'JetBrains Mono', size: 11 },
+            bodyFont: { family: 'JetBrains Mono', size: 12 },
+            callbacks: {
+              title: items => `Day ${items[0].label}`,
+              label: item => ` ${item.dataset.label}: ${Math.round(item.raw).toLocaleString()}`
+            }
+          }
+        },
+        scales: {
+          x: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#6b7280', font: { family: 'JetBrains Mono', size: 10 } } },
+          y: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#6b7280', font: { family: 'JetBrains Mono', size: 10 }, callback: v => v >= 1000000 ? (v/1000000).toFixed(1)+'M' : v >= 1000 ? (v/1000).toFixed(0)+'K' : v } }
+        }
+      }
+    });
+
+    // ── DASHBOARD PARAMETERS & CALCULATION CONTROLLER ──
+    function getDashboardParams() {
+      return {
+        N: parseInt(document.getElementById('param-pop').value),
+        beta: parseFloat(document.getElementById('param-beta').value),
+        gamma: parseFloat(document.getElementById('param-gamma').value),
+        mortality: parseFloat(document.getElementById('param-mortality').value),
+        waning: parseFloat(document.getElementById('param-waning').value),
+        vax: parseFloat(document.getElementById('param-vax').value),
+        gradVax: parseFloat(document.getElementById('param-gradvax').value),
+        days: parseInt(document.getElementById('param-days').value),
+        intervActive: document.getElementById('param-interv-active').checked,
+        intervDay: parseInt(document.getElementById('param-interv-day').value),
+        intervStrength: parseFloat(document.getElementById('param-interv-strength').value)
+      };
+    }
+
+    function updateDashboardLabels(p) {
+      document.getElementById('val-pop').textContent = p.N.toLocaleString();
+      document.getElementById('val-beta').textContent = p.beta.toFixed(2);
+      document.getElementById('val-gamma').textContent = p.gamma.toFixed(2);
+      document.getElementById('val-mortality').textContent = p.mortality.toFixed(3);
+      document.getElementById('val-waning').textContent = p.waning.toFixed(1) + '%';
+      document.getElementById('val-vax').textContent = p.vax + '%';
+      document.getElementById('val-gradvax').textContent = p.gradVax.toFixed(2) + '%';
+      document.getElementById('val-days').textContent = p.days + ' days';
+      document.getElementById('val-interv-day').textContent = p.intervDay;
+      document.getElementById('val-interv-strength').textContent = p.intervStrength + '%';
+
+      // Telemetry Header
+      const R0 = p.beta / (p.gamma + p.mortality);
+      document.getElementById('top-r0').textContent = R0.toFixed(2);
+      const herd = R0 > 1 ? Math.round((1 - 1/R0) * 100) : 0;
+      document.getElementById('top-herd').textContent = herd + '%';
+
+      const stateEl = document.getElementById('top-state');
+      if (R0 > 1.2) {
+        stateEl.textContent = "OUTBREAK RISK";
+        stateEl.style.color = "var(--infected)";
+      } else if (R0 > 1.0) {
+        stateEl.textContent = "SPORADIC SPREAD";
+        stateEl.style.color = "var(--vaccinated)";
+      } else {
+        stateEl.textContent = "CONTROLLED";
+        stateEl.style.color = "var(--recovered)";
+      }
+    }
+
+    function updateDashboard() {
+      const p = getDashboardParams();
+      updateDashboardLabels(p);
+
+      const res = solveSIRD(p.N, p.beta, p.gamma, p.mortality, p.waning, p.vax, p.gradVax, 5, p.days, p.intervActive, p.intervDay, p.intervStrength);
+
+      // Populate charts
+      mainChart.data.labels = Array.from({ length: p.days + 1 }, (_, i) => i);
+      mainChart.data.datasets[0].data = res.S;
+      mainChart.data.datasets[1].data = res.I;
+      mainChart.data.datasets[2].data = res.R;
+      mainChart.data.datasets[3].data = res.D;
+      mainChart.update();
+
+      // Metrics updates
+      const peakI = Math.max(...res.I);
+      const peakDay = res.I.indexOf(peakI);
+      const totalD = res.D[res.D.length - 1];
+      const finalR = res.R[res.R.length - 1];
+
+      document.getElementById('stat-peak-s').textContent = Math.round(Math.min(...res.S)).toLocaleString();
+      document.getElementById('stat-peak-s-pct').textContent = (Math.min(...res.S) / p.N * 100).toFixed(1) + '% remaining susceptible';
+
+      document.getElementById('stat-peak-i').textContent = Math.round(peakI).toLocaleString();
+      document.getElementById('stat-peak-i-day').textContent = `Peak on Day ${peakDay}`;
+
+      document.getElementById('stat-total-r').textContent = Math.round(finalR).toLocaleString();
+      document.getElementById('stat-total-r-pct').textContent = (finalR / p.N * 100).toFixed(1) + '% of population';
+
+      document.getElementById('stat-total-d').textContent = Math.round(totalD).toLocaleString();
+      document.getElementById('stat-total-d-pct').textContent = (totalD / p.N * 100).toFixed(2) + '% cumulative mortality';
+    }
+
+    // Attach slider event listeners for real-time responsiveness
+    const sliderIds = [
+      'param-pop', 'param-beta', 'param-gamma', 'param-mortality', 'param-waning',
+      'param-vax', 'param-gradvax', 'param-days', 'param-interv-active',
+      'param-interv-day', 'param-interv-strength'
+    ];
+    sliderIds.forEach(id => {
+      document.getElementById(id).addEventListener('input', updateDashboard);
+    });
+
+    // ── HOVER MATH HIGHLIGHTING MECHANISM ──
+    document.querySelectorAll('.eq-param').forEach(span => {
+      const paramName = span.getAttribute('data-param');
+      const inputCard = document.getElementById(`group-${paramName}`);
+      
+      span.addEventListener('mouseenter', () => {
+        if (inputCard) inputCard.classList.add('highlight-slider');
+      });
+      span.addEventListener('mouseleave', () => {
+        if (inputCard) inputCard.classList.remove('highlight-slider');
+      });
+    });
+
+    // ── TAB 2: AGENT-BASED CANVAS SIMULATOR ──
+    const canvas = document.getElementById('sim-canvas');
+    const ctx = canvas.getContext('2d');
+    let animationFrameId = null;
+    let isSimRunning = false;
+    let particles = [];
+    
+    // Canvas dimensions setup
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height || 480;
+    }
+    
+    class Particle {
+      constructor(x, y, state, isStationary) {
+        this.x = x;
+        this.y = y;
+        this.vx = isStationary ? 0 : (Math.random() - 0.5) * 3;
+        this.vy = isStationary ? 0 : (Math.random() - 0.5) * 3;
+        this.state = state; // 'S', 'I', 'R', 'D'
+        this.timer = 0; // time in frames
+        this.isStationary = isStationary;
+      }
+    }
+
+    // Initialize simulation particles
+    function initParticleSimulation() {
+      cancelAnimationFrame(animationFrameId);
+      isSimRunning = false;
+      document.getElementById('btn-sim-toggle').querySelector('span').textContent = "Start";
+      document.getElementById('btn-sim-toggle').querySelector('svg').innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+      
+      resizeCanvas();
+      
+      const count = parseInt(document.getElementById('sim-param-count').value);
+      const distancingPct = parseInt(document.getElementById('sim-param-distancing').value);
+      
+      particles = [];
+      for (let i = 0; i < count; i++) {
+        const x = Math.random() * (canvas.width - 20) + 10;
+        const y = Math.random() * (canvas.height - 20) + 10;
+        const isStationary = Math.random() * 100 < distancingPct;
+        particles.push(new Particle(x, y, 'S', isStationary));
+      }
+      
+      // Reset Mini chart
+      miniChart.data.labels = [];
+      miniChart.data.datasets[0].data = [];
+      miniChart.data.datasets[1].data = [];
+      miniChart.data.datasets[2].data = [];
+      miniChart.data.datasets[3].data = [];
+      miniChartTick = 0;
+      miniChart.update();
+
+      updateSimStats();
+      drawParticles();
+    }
+
+    function drawParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const infectRadius = parseInt(document.getElementById('sim-param-radius').value);
+      
+      particles.forEach(p => {
+        if (p.state === 'D') return; // Draw deceased differently, or skip bounce
+        
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+        
+        if (p.state === 'S') {
+          ctx.fillStyle = '#38bdf8';
+        } else if (p.state === 'I') {
+          ctx.fillStyle = '#f87171';
+          // Glow range
+          ctx.strokeStyle = 'rgba(248, 113, 113, 0.15)';
+          ctx.lineWidth = infectRadius * 2;
+          ctx.stroke();
+        } else if (p.state === 'R') {
+          ctx.fillStyle = '#34d399';
+        }
+        
+        ctx.fill();
+        ctx.closePath();
+      });
+
+      // Draw deceased flat on canvas
+      particles.forEach(p => {
+        if (p.state === 'D') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(161, 161, 170, 0.6)';
+          ctx.fill();
+          ctx.closePath();
+        }
+      });
+    }
+
+    function runSimulationTick() {
+      if (!isSimRunning) return;
+      
+      const count = particles.length;
+      const infectRadius = parseInt(document.getElementById('sim-param-radius').value);
+      const infectChance = parseInt(document.getElementById('sim-param-chance').value) / 100;
+      const recoveryFrames = parseFloat(document.getElementById('sim-param-rectime').value) * 60; // 60 FPS assumption
+      const mortalityChance = parseInt(document.getElementById('sim-param-mortality').value) / 100;
+
+      // Update positions
+      particles.forEach(p => {
+        if (p.state === 'D') return; // Deceased do not move
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        // Bounce walls
+        if (p.x < 5 || p.x > canvas.width - 5) p.vx *= -1;
+        if (p.y < 5 || p.y > canvas.height - 5) p.vy *= -1;
+        
+        // Handle boundaries clamp
+        p.x = Math.max(5, Math.min(canvas.width - 5, p.x));
+        p.y = Math.max(5, Math.min(canvas.height - 5, p.y));
+
+        // Recovery / Mortality countdown
+        if (p.state === 'I') {
+          p.timer++;
+          if (p.timer >= recoveryFrames) {
+            if (Math.random() < mortalityChance) {
+              p.state = 'D';
+              p.vx = 0; p.vy = 0;
+            } else {
+              p.state = 'R';
+              p.timer = 0;
+            }
+          }
+        }
+      });
+
+      // Spread virus (Susceptible meets Infected)
+      for (let i = 0; i < count; i++) {
+        if (particles[i].state !== 'I') continue;
+        for (let j = 0; j < count; j++) {
+          if (particles[j].state !== 'S') continue;
+          
+          const dx = particles[i].x - particles[j].x;
+          const dy = particles[i].y - particles[j].y;
+          const dist = Math.hypot(dx, dy);
+          
+          if (dist < infectRadius) {
+            if (Math.random() < infectChance) {
+              particles[j].state = 'I';
+              particles[j].timer = 0;
+            }
+          }
+        }
+      }
+
+      updateSimStats();
+      drawParticles();
+      updateMiniChart();
+
+      animationFrameId = requestAnimationFrame(runSimulationTick);
+    }
+
+    function updateSimStats() {
+      let s = 0, i = 0, r = 0, d = 0;
+      particles.forEach(p => {
+        if (p.state === 'S') s++;
+        else if (p.state === 'I') i++;
+        else if (p.state === 'R') r++;
+        else if (p.state === 'D') d++;
+      });
+
+      document.getElementById('sim-s-val').textContent = s;
+      document.getElementById('sim-i-val').textContent = i;
+      document.getElementById('sim-r-val').textContent = r;
+      document.getElementById('sim-d-val').textContent = d;
+
+      if (i === 0 && isSimRunning) {
+        // Epidemic finished
+        isSimRunning = false;
+        document.getElementById('btn-sim-toggle').querySelector('span').textContent = "Start";
+        document.getElementById('btn-sim-toggle').querySelector('svg').innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+      }
+    }
+
+    // Infect patient zero
+    function infectPatientZero() {
+      if (particles.length === 0) return;
+      const sIndex = particles.findIndex(p => p.state === 'S');
+      if (sIndex !== -1) {
+        particles[sIndex].state = 'I';
+        particles[sIndex].timer = 0;
+        updateSimStats();
+        drawParticles();
+      }
+    }
+
+    // Toggle Simulation State
+    document.getElementById('btn-sim-toggle').addEventListener('click', () => {
+      if (isSimRunning) {
+        isSimRunning = false;
+        document.getElementById('btn-sim-toggle').querySelector('span').textContent = "Resume";
+        document.getElementById('btn-sim-toggle').querySelector('svg').innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+        cancelAnimationFrame(animationFrameId);
+      } else {
+        isSimRunning = true;
+        document.getElementById('btn-sim-toggle').querySelector('span').textContent = "Pause";
+        document.getElementById('btn-sim-toggle').querySelector('svg').innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+        runSimulationTick();
+      }
+    });
+
+    document.getElementById('btn-sim-reset').addEventListener('click', initParticleSimulation);
+    document.getElementById('btn-sim-infect').addEventListener('click', infectPatientZero);
+
+    // Mini Chart inside simulation tab
+    const miniCtx = document.getElementById('sim-mini-chart').getContext('2d');
+    const miniChart = new Chart(miniCtx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'S', data: [], borderColor: '#38bdf8', borderWidth: 1, pointRadius: 0, fill: false },
+          { label: 'I', data: [], borderColor: '#f87171', borderWidth: 1.5, pointRadius: 0, fill: false },
+          { label: 'R', data: [], borderColor: '#34d399', borderWidth: 1, pointRadius: 0, fill: false },
+          { label: 'D', data: [], borderColor: '#a1a1aa', borderWidth: 1, pointRadius: 0, fill: false }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { display: false },
+          y: { grid: { color: 'rgba(255, 255, 255, 0.02)' }, ticks: { color: '#6b7280', font: { size: 8 } } }
+        }
+      }
+    });
+    
+    let miniChartTick = 0;
+    function updateMiniChart() {
+      if (miniChartTick % 30 === 0) { // Update every half second
+        let s = 0, i = 0, r = 0, d = 0;
+        particles.forEach(p => {
+          if (p.state === 'S') s++;
+          else if (p.state === 'I') i++;
+          else if (p.state === 'R') r++;
+          else if (p.state === 'D') d++;
+        });
+
+        miniChart.data.labels.push(miniChartTick / 30);
+        miniChart.data.datasets[0].data.push(s);
+        miniChart.data.datasets[1].data.push(i);
+        miniChart.data.datasets[2].data.push(r);
+        miniChart.data.datasets[3].data.push(d);
+        miniChart.update();
+      }
+      miniChartTick++;
+    }
+
+    // Attach listeners to update real-time canvas configuration
+    ['sim-param-count', 'sim-param-distancing'].forEach(id => {
+      document.getElementById(id).addEventListener('change', initParticleSimulation);
+    });
+    
+    // Live feedback range values for simulation inputs
+    function setupSimParamFeedback(inputId, valId, suffix = '') {
+      const el = document.getElementById(inputId);
+      const val = document.getElementById(valId);
+      el.addEventListener('input', () => {
+        val.textContent = el.value + suffix;
+      });
+    }
+    setupSimParamFeedback('sim-param-count', 'val-agent-count');
+    setupSimParamFeedback('sim-param-radius', 'val-agent-radius', 'px');
+    setupSimParamFeedback('sim-param-distancing', 'val-agent-distancing', '%');
+    setupSimParamFeedback('sim-param-chance', 'val-agent-chance', '%');
+    setupSimParamFeedback('sim-param-rectime', 'val-agent-rec-time', 's');
+    setupSimParamFeedback('sim-param-mortality', 'val-agent-mortality', '%');
+
+    // ── TAB 3: COMPARISON SANDBOX LOGIC ──
+    const compCtx = document.getElementById('compare-chart').getContext('2d');
+    const compareChart = new Chart(compCtx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'Scenario A (Baseline)', data: [], borderColor: '#6366f1', borderWidth: 2.5, pointRadius: 0, fill: false, tension: 0.3 },
+          { label: 'Scenario B (Mitigated)', data: [], borderColor: '#c084fc', borderDash: [5, 5], borderWidth: 2.5, pointRadius: 0, fill: false, tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          x: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#6b7280', font: { family: 'JetBrains Mono', size: 9 } } },
+          y: { grid: { color: 'rgba(255, 255, 255, 0.03)' }, ticks: { color: '#6b7280', font: { family: 'JetBrains Mono', size: 9 } } }
+        }
+      }
+    });
+
+    function getCompareParams() {
+      return {
+        A: {
+          beta: parseFloat(document.getElementById('compA-beta').value),
+          gamma: parseFloat(document.getElementById('compA-gamma').value),
+          mortality: parseFloat(document.getElementById('compA-mortality').value),
+          vax: parseFloat(document.getElementById('compA-vax').value),
+          interv: document.getElementById('compA-interv-active').checked,
+          intervDay: parseInt(document.getElementById('compA-interv-day').value)
+        },
+        B: {
+          beta: parseFloat(document.getElementById('compB-beta').value),
+          gamma: parseFloat(document.getElementById('compB-gamma').value),
+          mortality: parseFloat(document.getElementById('compB-mortality').value),
+          vax: parseFloat(document.getElementById('compB-vax').value),
+          interv: document.getElementById('compB-interv-active').checked,
+          intervDay: parseInt(document.getElementById('compB-interv-day').value)
+        }
+      };
+    }
+
+    function updateComparison() {
+      const p = getCompareParams();
+
+      // Labels feedback
+      document.getElementById('val-compA-beta').textContent = p.A.beta.toFixed(2);
+      document.getElementById('val-compA-gamma').textContent = p.A.gamma.toFixed(2);
+      document.getElementById('val-compA-mortality').textContent = p.A.mortality.toFixed(3);
+      document.getElementById('val-compA-vax').textContent = p.A.vax + '%';
+      document.getElementById('val-compA-interv-day').textContent = p.A.intervDay;
+
+      document.getElementById('val-compB-beta').textContent = p.B.beta.toFixed(2);
+      document.getElementById('val-compB-gamma').textContent = p.B.gamma.toFixed(2);
+      document.getElementById('val-compB-mortality').textContent = p.B.mortality.toFixed(3);
+      document.getElementById('val-compB-vax').textContent = p.B.vax + '%';
+      document.getElementById('val-compB-interv-day').textContent = p.B.intervDay;
+
+      const resA = solveSIRD(1000000, p.A.beta, p.A.gamma, p.A.mortality, 0.0, p.A.vax, 0.0, 5, 180, p.A.interv, p.A.intervDay, 40);
+      const resB = solveSIRD(1000000, p.B.beta, p.B.gamma, p.B.mortality, 0.0, p.B.vax, 0.0, 5, 180, p.B.interv, p.B.intervDay, 40);
+
+      // Render chart comparison
+      compareChart.data.labels = Array.from({ length: 181 }, (_, i) => i);
+      compareChart.data.datasets[0].data = resA.I;
+      compareChart.data.datasets[1].data = resB.I;
+      compareChart.update();
+
+      // Calculation of peak results
+      const peakA = Math.max(...resA.I);
+      const peakB = Math.max(...resB.I);
+      const deathsA = resA.D[resA.D.length - 1];
+      const deathsB = resB.D[resB.D.length - 1];
+
+      document.getElementById('comp-peakA').textContent = Math.round(peakA).toLocaleString();
+      document.getElementById('comp-peakB').textContent = Math.round(peakB).toLocaleString();
+      document.getElementById('comp-deathsA').textContent = Math.round(deathsA).toLocaleString();
+      document.getElementById('comp-deathsB').textContent = Math.round(deathsB).toLocaleString();
+
+      // Badge diff percentages
+      const peakBadge = document.getElementById('comp-peak-badge');
+      const peakPctDiff = ((peakB - peakA) / peakA) * 100;
+      if (peakPctDiff < 0) {
+        peakBadge.textContent = `${peakPctDiff.toFixed(1)}% Reduction`;
+        peakBadge.className = "comp-diff-badge badge-better";
+      } else if (peakPctDiff > 0) {
+        peakBadge.textContent = `+${peakPctDiff.toFixed(1)}% Increase`;
+        peakBadge.className = "comp-diff-badge badge-worse";
+      } else {
+        peakBadge.textContent = "Unchanged";
+        peakBadge.className = "comp-diff-badge badge-neutral";
+      }
+
+      const deathsBadge = document.getElementById('comp-deaths-badge');
+      const deathsPctDiff = ((deathsB - deathsA) / deathsA) * 100;
+      if (deathsPctDiff < 0) {
+        deathsBadge.textContent = `${deathsPctDiff.toFixed(1)}% Fewer Fatalities`;
+        deathsBadge.className = "comp-diff-badge badge-better";
+      } else if (deathsPctDiff > 0) {
+        deathsBadge.textContent = `+${deathsPctDiff.toFixed(1)}% More Fatalities`;
+        deathsBadge.className = "comp-diff-badge badge-worse";
+      } else {
+        deathsBadge.textContent = "Unchanged";
+        deathsBadge.className = "comp-diff-badge badge-neutral";
+      }
+    }
+
+    // Attach listeners for Sandbox Inputs
+    const compSliderIds = [
+      'compA-beta', 'compA-gamma', 'compA-mortality', 'compA-vax', 'compA-interv-active', 'compA-interv-day',
+      'compB-beta', 'compB-gamma', 'compB-mortality', 'compB-vax', 'compB-interv-active', 'compB-interv-day'
+    ];
+    compSliderIds.forEach(id => {
+      document.getElementById(id).addEventListener('input', updateComparison);
+    });
+
+    // ── TAB 4: HISTORICAL DATA PRESETS ──
+    const presets = {
+      covid19: { beta: 0.45, gamma: 0.12, mortality: 0.005, vax: 0, gradvax: 0.15, waning: 0.8 },
+      spanishflu: { beta: 0.55, gamma: 0.20, mortality: 0.015, vax: 0, gradvax: 0, waning: 0.0 },
+      seasonalflu: { beta: 0.18, gamma: 0.13, mortality: 0.001, vax: 20, gradvax: 0, waning: 2.5 },
+      measles: { beta: 1.40, gamma: 0.08, mortality: 0.001, vax: 80, gradvax: 0, waning: 0.0 },
+      ebola: { beta: 0.22, gamma: 0.10, mortality: 0.09, vax: 0, gradvax: 0, waning: 0.0 }
+    };
+
+    function loadHistoryPreset(key) {
+      const p = presets[key];
+      if (!p) return;
+
+      // Update main sliders values
+      document.getElementById('param-beta').value = p.beta;
+      document.getElementById('param-gamma').value = p.gamma;
+      document.getElementById('param-mortality').value = p.mortality;
+      document.getElementById('param-vax').value = p.vax;
+      document.getElementById('param-gradvax').value = p.gradvax;
+      document.getElementById('param-waning').value = p.waning;
+      
+      // Navigate user automatically back to Dashboard & update
+      document.querySelector('.tab-btn[data-tab="dashboard-tab"]').click();
+      updateDashboard();
+    }
+
+    // ── INITIAL LAUNCH ──
+    window.addEventListener('load', () => {
+      updateDashboard();
+      initParticleSimulation();
+      updateComparison();
+    });
+  </script>
+</body>
+</html>
